@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+/* Slate-board surfaces with chalk accents. Rising/falling use blue and coral rather than green and
+   red: colour-blind safe, and it keeps the interface away from casino cues. */
+@theme {
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-hand: "Shantell Sans Variable", "Schibsted Grotesk Variable", sans-serif;
+  --color-board: #0f1716;
+  --color-panel: #16201f;
+  --color-raised: #1d2927;
+  --color-line: #2a3836;
+  --color-edge: #6f817d;
+  --color-chalk: #eef2ec;
+  --color-soft: #bcc8c3;
+  --color-dim: #93a39e;
+  --color-accent: #f2dc8b;
+  --color-accent-ink: #1f1a08;
+  --color-up: #4e9fd1;
+  --color-down: #d9705a;
+  --color-up-text: #8cc6ea;
+  --color-down-text: #f0a08c;
+  --breakpoint-nav: 80rem;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { color-scheme: dark; scroll-padding-top: 5rem; }
+  body { background: var(--color-board); color: var(--color-chalk); font-family: var(--font-sans); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-weight: 650; line-height: 1.15; letter-spacing: -0.018em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 4px; }
+  button:not(:disabled), summary, select { cursor: pointer; }
+  dialog { color: inherit; }
+  ::selection { background: var(--color-accent); color: var(--color-accent-ink); }
+}
+
+@layer components {
+  .wrap { width: 100%; max-width: 80rem; margin-inline: auto; padding-inline: 1.25rem; }
+  .panel { background: var(--color-panel); border: 1px solid var(--color-line); border-radius: 10px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 1.1rem; border-radius: 8px; font-weight: 600; font-size: 0.9375rem; white-space: nowrap; border: 1px solid transparent; transition: background-color 0.15s, border-color 0.15s; }
+  .btn:disabled { opacity: 0.55; }
+  .btn-primary { background: var(--color-accent); color: var(--color-accent-ink); }
+  .btn-primary:hover:not(:disabled) { background: #f8e8ab; }
+  .btn-plain { border-color: var(--color-edge); }
+  .btn-plain:hover:not(:disabled) { background: var(--color-raised); }
+  .btn-sm { min-height: 2.25rem; padding: 0.25rem 0.75rem; font-size: 0.875rem; }
+  .btn[aria-pressed="true"] { background: var(--color-raised); border-color: var(--color-accent); }
+  .link { color: var(--color-accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .link:hover { text-decoration-thickness: 2px; }
+  .field { width: 100%; min-height: 2.75rem; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--color-board); border: 1px solid var(--color-edge); color: var(--color-chalk); font-size: 1rem; }
+  .field::placeholder { color: var(--color-dim); }
+  .field[aria-invalid="true"] { border-color: var(--color-down-text); }
+  textarea.field { min-height: 7rem; resize: vertical; }
+  .tag { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8125rem; line-height: 1.5; padding: 0.05rem 0.5rem; border: 1px solid var(--color-line); border-radius: 5px; color: var(--color-soft); white-space: nowrap; }
+  .num { font-variant-numeric: lining-nums; }
+  .prose-tl p { color: var(--color-soft); margin-top: 0.9rem; max-width: 66ch; overflow-wrap: anywhere; }
+}
+
+/* Hero chart: price draws itself, then the teacher's notes appear. */
+@media (prefers-reduced-motion: no-preference) {
+  .draw-in .candles { animation: reveal 1.4s cubic-bezier(0.3, 0, 0.2, 1) both; }
+  .draw-in .note { animation: note 0.4s ease-out both; animation-delay: calc(1.2s + var(--i) * 0.28s); }
+  @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes note { from { opacity: 0; transform: translateY(4px); } }
+  dialog[open] { animation: note 0.18s ease-out; }
+}

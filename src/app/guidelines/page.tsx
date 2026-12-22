@@ -1,0 +1,11 @@
+import type { Metadata } from "next";
+import { Document } from "@/components/document";
+export const metadata: Metadata = { title: "Community guidelines" };
+export default function Guidelines() {
+  return <Document title="Community guidelines" lead="These rules keep TradeLearn useful for beginners, who are the people most often targeted by trading scams." sections={[
+    { heading: "What isn't allowed", body: [<><strong key="1" className="text-chalk">Scams.</strong> Asking for deposits, offering to trade for someone, or impersonating a person or company.</>, <><strong key="2" className="text-chalk">Guaranteed-profit claims.</strong> No one can promise a trading result. This includes “risk-free” offers and fixed daily or monthly returns.</>, <><strong key="3" className="text-chalk">Fake performance claims.</strong> Edited screenshots, or win rates you can&apos;t support.</>, <><strong key="4" className="text-chalk">Manipulative promotions.</strong> Pressure, false urgency, hidden affiliate links, or selling signals and managed accounts.</>, <><strong key="5" className="text-chalk">Spam and harassment.</strong> Repeated posts, insults, threats, or following someone from thread to thread.</>] },
+    { heading: "How we enforce this", body: ["Text is checked automatically before it's published, and common guaranteed-profit and signal-selling phrases are blocked. The check isn't perfect, so please report anything that gets through. You'll find a Report button on every post, comment and trader profile.", "A moderator reviews reports and can remove content or suspend accounts. Every moderator action is logged. We don't tell people who reported them."] },
+    { id: "verification", heading: "What verification means", body: ["A Verified Trader has asked for a review, and a moderator has looked at who they are and the experience they describe. A Community Trader has not been reviewed.", "Verification never means that a trader is profitable, that their analysis is correct, or that TradeLearn recommends them. Verified traders are wrong regularly, like everyone else."] },
+    { heading: "How rankings work", body: ["Contributor rankings add up educational posts, published analysis, followers, and the likes and comments received from other people. Trading results aren't part of the calculation."] },
+  ]} />;
+}
