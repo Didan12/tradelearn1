@@ -1,0 +1,1 @@
+{ "name": "CargoLink Uganda", "short_name": "CargoLink", "start_url": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#0b2545", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

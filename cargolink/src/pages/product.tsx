@@ -1,0 +1,49 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ImagePlus, Pencil } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
+import { useCompany } from '@/lib/session'
+import { useAct, useData, useManifest } from '@/lib/data'
+import { ok, rpc, supabase } from '@/lib/supabase'
+import { uploadProductImage, useImage } from '@/lib/files'
+import { date, money, num, sum } from '@/lib/format'
+import type { Row } from '@/lib/types'
+import { Badge, Button, Card, ErrorNote, Facts, Loading, Note, Page } from '@/components/ui'
+import { FormDialog } from '@/components/form'
+import { ProductForm, submitProduct } from '@/components/product-form'
+import { Documents, Review, Thread } from '@/components/shared'
+
+function Photo({ path, alt }: { path: string; alt: string }) { const u = useImage(path); return <div className="aspect-square bg-tint rounded-lg overflow-hidden">{u && <a href={u} target="_blank" rel="noreferrer"><img src={u} alt={alt} loading="lazy" className="size-full object-cover" /></a>}</div> }
+export default function Product() {
+  const { id } = useParams(), { t } = useI18n(), s = useCompany(), nav = useNavigate(), { act, busy } = useAct(), [edit, setEdit] = useState(false), [pack, setPack] = useState(false), [hs, setHs] = useState(false), [price, setPrice] = useState(false)
+  const q = useData<Row>(['product', id], async () => (await ok(supabase.from('products').select('*, product_images(*), purchase_orders(id, po_number), importer:companies!importer_id(name), supplier:companies!supplier_id(name), product_pricing(selling_price_ugx)').eq('id', id!).single())) as Row), manifest = useManifest()
+  if (q.error) return <ErrorNote error={q.error} retry={() => q.refetch()} />
+  if (!q.data) return <Loading />
+  const p = q.data, mine = s.cid === p.supplier_id, imp = s.cid === p.importer_id, loads = (manifest.data ?? []).filter((m) => m.product_id === id), assigned = sum(loads.map((l) => l.quantity)), photos: Row[] = p.product_images ?? [], sell = (Array.isArray(p.product_pricing) ? p.product_pricing[0] : p.product_pricing)?.selling_price_ugx
+  return <Page title={p.name_en} sub={<span lang="zh">{p.name_zh}</span>} actions={<>
+    {mine && s.can('staff') && <>{['draft', 'changes_requested', 'rejected'].includes(p.status) && <Button variant="primary" busy={busy} onClick={() => act(() => submitProduct(p.id), 'Sent for approval.')}>{t('Send for approval')}</Button>}<Button onClick={() => setPack(true)}>{t('Update packing and dispatch')}</Button><Button onClick={() => setEdit(true)}><Pencil size={16} />{t('Edit')}</Button></>}
+    {imp && s.can('manager') && p.status === 'submitted' && <Review onDecide={(d, n) => rpc('review_product', { p_id: p.id, p_decision: d, p_note: n })} />}</>}>
+    {p.review_note && <Note tone={p.status === 'approved' ? 'info' : 'warn'}><b>{t('Reviewer note')}:</b> {p.review_note}</Note>}
+    <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start">
+      <Card title={t('Photos')}><div className="grid grid-cols-2 gap-2">{photos.map((x, i) => <div key={x.id} className={i === 0 ? 'col-span-2' : ''}><Photo path={x.path} alt={p.name_en} />{mine && s.can('staff') && photos.length > 1 && <button className="text-[13.5px] text-bad underline min-h-9" onClick={() => act(() => ok(supabase.from('product_images').delete().eq('id', x.id).select()), 'Photo removed.')}>{t('Remove')}</button>}</div>)}</div>
+        {!photos.length && <p className="text-mute mb-3">{t('No photos yet.')}</p>}
+        {mine && s.can('staff') && <label className="mt-3 inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border border-[#b9c5d4] font-semibold text-navy cursor-pointer hover:bg-tint"><ImagePlus size={18} />{busy ? t('Uploading…') : t('Add photo')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; void act(async () => { for (const x of f) await uploadProductImage(s.cid, p.id, x) }, 'Photo added.') }} /></label>}</Card>
+      <div className="space-y-4 min-w-0">
+        <Card title={t('Price and quantity')} action={<Badge code={p.status} />}><Facts items={[[t('Supplier'), p.supplier?.name], [t('Importer'), p.importer?.name], [t('Purchase order'), p.purchase_orders ? <Link className="text-navy-3 underline" to={`/orders/${p.purchase_orders.id}`}>{p.purchase_orders.po_number}</Link> : t('Not in an order')], [t('Unit price'), money(p.unit_price, p.currency)], [t('Total price'), money(p.total_price, p.currency)], [t('Exchange rate kept'), p.currency === 'UGX' ? '–' : `1 ${p.currency} = ${num(p.fx_rate_ugx, 4)} UGX`],
+          [t('Quantity ordered'), num(p.quantity_ordered, 0)], [t('Quantity packed'), num(p.quantity_packed, 0)], [t('Quantity dispatched'), num(p.quantity_dispatched, 0)], [t('Assigned to containers'), `${num(assigned, 0)} / ${num(p.quantity_ordered, 0)}`], [t('SKU or reference'), p.sku], [t('Expected dispatch'), date(p.expected_dispatch_date)]]} />
+          {imp && s.can('staff') && <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-center gap-3"><span>{t('Expected selling price')}: <b>{sell != null ? `${money(sell)} ${t('per unit')}` : t('not set')}</b></span><Button small onClick={() => setPrice(true)}>{t('Set price')}</Button><span className="text-[13.5px] text-mute">{t('Suppliers cannot see this.')}</span></div>}</Card>
+        <Card title={t('Packing')}><Facts items={[[t('Cartons'), num(p.cartons, 0)], [t('Units per carton'), num(p.units_per_carton, 0)], [t('Carton size'), p.carton_length_cm ? `${num(p.carton_length_cm)} × ${num(p.carton_width_cm)} × ${num(p.carton_height_cm)} cm` : null], [t('Volume'), p.total_cbm != null ? `${num(p.total_cbm, 3)} CBM` : null], [t('Gross weight'), p.total_gross_kg != null ? `${num(p.total_gross_kg)} kg` : null], [t('Net weight'), p.total_net_kg != null ? `${num(p.total_net_kg)} kg` : null], [t('Country of origin'), p.country_of_origin],
+          [t('HS code'), <span key="h" className="flex flex-wrap items-center gap-2">{p.hs_code ?? '–'}{p.hs_code && <Badge tone={p.hs_verified ? 'ok' : 'warn'}>{p.hs_verified ? t('Checked by importer') : t('Not checked')}</Badge>}{imp && s.can('staff') && !p.hs_verified && <Button small onClick={() => setHs(true)}>{t('Check')}</Button>}</span>]]} />
+          {(p.description_en || p.description_zh || p.remarks) && <div className="mt-4 pt-3 border-t border-line space-y-2 max-w-prose">{p.description_en && <p>{p.description_en}</p>}{p.description_zh && <p lang="zh">{p.description_zh}</p>}{p.description_translated_by === 'machine' && <Badge tone="warn">{t('Machine translation. It may contain mistakes.')}</Badge>}{p.remarks && <p><b>{t('Remarks')}:</b> {p.remarks}</p>}</div>}</Card>
+        {loads.length > 0 && <Card title={t('Containers')}><ul className="divide-y divide-line">{loads.map((l) => <li key={l.item_id} className="py-2 flex flex-wrap justify-between gap-2"><Link className="font-semibold text-navy-2 underline" to={`/containers/${l.container_id}`}>{l.container_label}</Link><span className="num">{t('{n} units in {c} cartons', { n: num(l.quantity, 0), c: num(l.cartons, 0) })}</span><Badge code={l.current_milestone ?? 'draft'} /></li>)}</ul></Card>}
+        <Card title={t('Documents')}><Documents filter={{ product_id: p.id }} links={{ product_id: p.id, importer_id: p.importer_id, supplier_id: p.supplier_id, po_id: p.po_id }} /></Card>
+        <Card title={t('Messages about this product')}><Thread importer={p.importer_id} partner={p.supplier_id} link={{ product_id: p.id }} /></Card>
+        {mine && p.status === 'draft' && s.can('staff') && <Button variant="danger" onClick={() => confirm(t('Delete this draft product?')) && void act(() => ok(supabase.from('products').delete().eq('id', p.id).select()), 'Product deleted.').then((x) => x && nav('/products'))}>{t('Delete draft')}</Button>}
+      </div></div>
+    <ProductForm open={edit} onClose={() => setEdit(false)} product={p} />
+    <FormDialog open={pack} onClose={() => setPack(false)} title={t('Update packing and dispatch')} submit={t('Save')} initial={p} fields={[{ name: 'quantity_packed', label: t('Quantity packed'), type: 'number', required: true, min: 0, max: p.quantity_ordered, step: '1' }, { name: 'quantity_dispatched', label: t('Quantity dispatched'), type: 'number', required: true, min: 0, max: p.quantity_ordered, step: '1', disabled: p.status !== 'approved', hint: p.status !== 'approved' && t('Goods can be dispatched after approval.') }, { name: 'expected_dispatch_date', label: t('Expected dispatch date'), type: 'date' }]}
+      onSubmit={async (v) => { await ok(supabase.from('products').update({ quantity_packed: v.quantity_packed, quantity_dispatched: v.quantity_dispatched, expected_dispatch_date: v.expected_dispatch_date }).eq('id', p.id).select('id').single()); await act(async () => {}, 'Saved.') }} />
+    <FormDialog open={hs} onClose={() => setHs(false)} title={t('Check HS code')} submit={t('Mark as checked')} initial={{ code: p.hs_code }} note={<Note>{t('Confirm the code with your clearing agent. Marking it here does not mean the revenue authority accepts it.')}</Note>} fields={[{ name: 'code', label: t('HS code'), required: true, pattern: '[0-9]{4,10}' }]} onSubmit={async (v) => { await rpc('verify_hs_code', { p_id: p.id, p_code: v.code }); await act(async () => {}, 'Saved.') }} />
+    <FormDialog open={price} onClose={() => setPrice(false)} title={t('Expected selling price')} submit={t('Save')} initial={{ v: sell }} fields={[{ name: 'v', label: t('Price per unit (UGX)'), type: 'number', required: true, min: 0 }]} onSubmit={async (v) => { await ok(supabase.from('product_pricing').upsert({ product_id: p.id, importer_id: p.importer_id, selling_price_ugx: v.v }).select()); await act(async () => {}, 'Saved.') }} />
+  </Page>
+}

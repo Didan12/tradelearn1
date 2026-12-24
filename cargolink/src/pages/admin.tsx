@@ -1,0 +1,41 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useI18n } from '@/lib/i18n'
+import { useSession } from '@/lib/session'
+import { useAct } from '@/lib/data'
+import { ok, rpc, supabase } from '@/lib/supabase'
+import { bytes, date, num } from '@/lib/format'
+import type { Row } from '@/lib/types'
+import { Badge, Button, Card, Loading, Note, Page, Stat, Tabs } from '@/components/ui'
+import { Form, FormDialog } from '@/components/form'
+import { Table } from '@/components/table'
+import { opts } from '@/components/shared'
+import { LanguagePicker, Logo } from '@/components/shell'
+const useAdmin = <R,>(fn: string) => useQuery({ queryKey: ['admin', fn], queryFn: () => rpc<R>(fn) }), usePlans = () => useQuery({ queryKey: ['admin', 'plans'], queryFn: async () => (await ok(supabase.from('plans').select('*').order('max_users'))) as Row[] })
+export default function Admin() {
+  const { t } = useI18n(), s = useSession(), u = useAdmin<Row>('admin_usage')
+  const page = <Page title={t('Platform administration')} sub={t('Accounts, plans and activity. Prices, payments and documents of companies are not visible here.')}>
+    {!u.data ? <Loading /> : <div className="grid grid-cols-2 lg:grid-cols-4 gap-3"><Stat label={t('Companies')} value={u.data.companies} /><Stat label={t('Users')} value={u.data.users} sub={t('{n} active in 30 days', { n: u.data.active_users_30d })} /><Stat label={t('Containers')} value={u.data.containers} sub={t('{n} products', { n: num(u.data.products) })} /><Stat label={t('Documents')} value={u.data.documents} sub={bytes(u.data.storage_bytes)} /></div>}
+    <Tabs tabs={[{ id: 'companies', label: t('Companies'), body: () => <Companies /> }, { id: 'users', label: t('Users'), body: () => <Users /> }, { id: 'plans', label: t('Plans'), body: () => <Plans /> }, { id: 'activity', label: t('Activity'), body: () => <Activity /> }, { id: 'platform', label: t('Platform settings'), body: () => <Platform /> }]} /></Page>
+  if (s.company) return page
+  return <div className="min-h-dvh"><header className="bg-white border-b border-line px-4 py-3 flex flex-wrap gap-3 items-center justify-between"><Logo /><div className="flex gap-3 items-center"><LanguagePicker /><Button small onClick={() => void s.signOut()}>{t('Sign out')}</Button></div></header><main className="p-4 md:p-6 max-w-[1320px] mx-auto">{page}</main></div>
+}
+function Companies() {
+  const { t, tl } = useI18n(), { act } = useAct(), q = useAdmin<Row[]>('admin_companies'), plans = usePlans(), [row, setRow] = useState<Row | null>(null)
+  return <Card pad={false}><Table rows={q.data} query={q} onRow={setRow} empty={t('No companies yet')} cols={[{ key: 'name', label: t('Company'), main: true }, { key: 'type', label: t('Type'), value: (r) => tl(r.type), render: (r) => tl(r.type) }, { key: 'plan_code', label: t('Plan'), render: (r) => plans.data?.find((p) => p.code === r.plan_code)?.name ?? r.plan_code }, { key: 'subscription_status', label: t('Subscription'), render: (r) => <Badge code={r.subscription_status} /> }, { key: 'users', label: t('Users'), right: true }, { key: 'containers', label: t('Containers'), right: true }, { key: 'products', label: t('Products'), right: true }, { key: 'storage_bytes', label: t('Storage'), right: true, render: (r) => bytes(r.storage_bytes) }, { key: 'last_activity', label: t('Last activity'), render: (r) => date(r.last_activity) }, { key: 'status', label: t('Status'), render: (r) => <Badge code={r.status} /> }]} />
+    <FormDialog open={Boolean(row)} onClose={() => setRow(null)} title={row?.name ?? ''} submit={t('Save')} initial={row ?? {}} note={<Note tone="warn">{t('Suspending a company blocks all its users from its workspace at once.')}</Note>} fields={[{ name: 'status', label: t('Company status'), type: 'select', required: true, options: opts(['active', 'suspended'], tl) }, { name: 'plan_code', label: t('Plan'), type: 'select', required: true, options: (plans.data ?? []).map((p) => ({ value: p.code, label: p.name })) }, { name: 'subscription_status', label: t('Subscription'), type: 'select', required: true, options: opts(['trial', 'active', 'past_due', 'cancelled'], tl) }, { name: 'renews_on', label: t('Renews on'), type: 'date' }]} onSubmit={async (v) => { await rpc('admin_update_company', { p_id: v.id, p_status: v.status, p_plan: v.plan_code, p_subscription: v.subscription_status, p_renews: v.renews_on }); await act(async () => {}, 'Saved.') }} /></Card>
+}
+function Users() {
+  const { t } = useI18n(), s = useSession(), { act } = useAct(), q = useAdmin<Row[]>('admin_users')
+  return <Card pad={false}><Table rows={q.data} query={q} empty="" cols={[{ key: 'full_name', label: t('Name'), main: true, render: (r) => r.full_name || r.email }, { key: 'email', label: t('Email') }, { key: 'companies', label: t('Companies') }, { key: 'last_sign_in', label: t('Last sign-in'), render: (r) => date(r.last_sign_in) }, { key: 'suspended', label: t('Status'), render: (r) => <Badge code={r.suspended ? 'suspended' : 'active'} /> }, { key: 'x', label: '', nosort: true, render: (r) => r.id !== s.profile?.id && <Button small variant={r.suspended ? 'plain' : 'danger'} onClick={() => (r.suspended || confirm(t('Suspend {name}?', { name: r.email }))) && act(() => rpc('admin_set_user_suspended', { p_id: r.id, p_suspended: !r.suspended }), 'Saved.')}>{r.suspended ? t('Restore') : t('Suspend')}</Button> }]} /></Card>
+}
+function Plans() {
+  const { t } = useI18n(), { act } = useAct(), q = usePlans(), [row, setRow] = useState<Row | null>(null)
+  return <Card pad={false}><Table search={false} rowKey="code" rows={q.data} onRow={setRow} empty="" cols={[{ key: 'name', label: t('Plan'), main: true }, { key: 'max_users', label: t('Users allowed'), right: true }, { key: 'max_active_containers', label: t('Active containers allowed'), right: true }, { key: 'price_usd_month', label: t('USD per month'), right: true, render: (r) => num(r.price_usd_month) }]} /><p className="px-4 py-3 text-mute border-t border-line">{t('Limits are enforced. Prices are for reference: the app does not charge anyone.')}</p>
+    <FormDialog open={Boolean(row)} onClose={() => setRow(null)} title={row?.name ?? ''} submit={t('Save')} initial={row ?? {}} fields={[{ name: 'name', label: t('Name'), required: true }, { name: 'price_usd_month', label: t('USD per month'), type: 'number', required: true, min: 0 }, { name: 'max_users', label: t('Users allowed'), type: 'number', required: true, min: 1, step: '1' }, { name: 'max_active_containers', label: t('Active containers allowed'), type: 'number', required: true, min: 0, step: '1' }]} onSubmit={async (v) => { await rpc('admin_update_plan', { p_code: row!.code, p_name: v.name, p_users: v.max_users, p_containers: v.max_active_containers, p_price: v.price_usd_month }); await act(async () => {}, 'Saved.') }} /></Card>
+}
+function Activity() { const { t } = useI18n(), q = useAdmin<Row[]>('admin_audit'); return <Card pad={false}><Table rows={q.data} query={q} empty={t('No changes yet')} cols={[{ key: 'at', label: t('When'), main: true, render: (r) => date(r.at) }, { key: 'actor_name', label: t('Who') }, { key: 'company', label: t('Company') }, { key: 'table_name', label: t('Record'), render: (r) => String(r.table_name).replaceAll('_', ' ') }, { key: 'action', label: t('Action'), render: (r) => ({ insert: t('Created'), update: t('Changed'), delete: t('Deleted') })[r.action as string] }, { key: 'fields', label: t('Fields changed') }]} /></Card> }
+function Platform() {
+  const { t } = useI18n(), { act } = useAct(), q = useQuery({ queryKey: ['platform'], queryFn: async () => (await ok(supabase.from('platform_settings').select('*').single())) as Row })
+  return q.data ? <Card className="max-w-2xl"><Form submit={t('Save')} initial={q.data} fields={[{ name: 'signups_enabled', label: t('Allow new companies to register'), type: 'checkbox' }, { name: 'support_email', label: t('Support email'), type: 'email', full: true }, { name: 'announcement', label: t('Message shown to everyone'), type: 'textarea' }]} onSubmit={async (v) => { await rpc('admin_update_settings', { p_signups: v.signups_enabled, p_support_email: v.support_email, p_announcement: v.announcement }); await act(async () => {}, 'Saved.') }} /></Card> : <Loading />
+}
